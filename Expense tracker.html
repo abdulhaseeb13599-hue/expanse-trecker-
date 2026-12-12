@@ -1,0 +1,830 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Expense tracker</title>
+<meta name="claude:search" content="A simple personal expense tracker. Add income and expense entries with title, amount, category and date, edit or delete them with undo, search and filter by category, type and month, see total income, total expense and balance, a donut chart of spending by category and a monthly budget bar. Has dark mode and saves data in the browser. Also known as budget tracker or money manager.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+  /* =====================================================
+     CSS - design yahan hai.
+     Page ka layout: upar title, phir 3 cards (Income / Expense / Balance),
+     phir 2 columns: left mein form + budget, right mein list + chart.
+     Mobile par sab ek ke neeche ek aa jata hai.
+     ===================================================== */
+
+  /* Colors yahan variables mein rakhe hain. Dark mode mein sirf inki values badalti hain. */
+  :root {
+    --bg: #eef2f1;
+    --surface: #ffffff;
+    --surface-2: #f3f6f5;
+    --fg: #15201e;
+    --muted: #5b6b67;
+    --line: #dce3e1;
+    --accent: #0f766e;
+    --accent-fg: #ffffff;
+    --income: #15803d;
+    --expense: #c2410c;
+    --danger: #b91c1c;
+    --warn: #b45309;
+    --ok: #15803d;
+    --shadow: 0 1px 2px rgba(15, 40, 36, 0.06), 0 6px 18px rgba(15, 40, 36, 0.06);
+    --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --radius: 18px;
+    --hero-a: #0f766e;      /* home card ke gradient ke 2 rang */
+    --hero-b: #0b3b52;
+  }
+  /* Agar phone/computer dark mode mein hai to apne aap dark colors */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d1412; --surface: #16201d; --surface-2: #1d2926; --fg: #e7efec;
+      --muted: #95a6a1; --line: #2a3935; --accent: #2dd4bf; --accent-fg: #06201c;
+      --income: #4ade80; --expense: #fb923c; --danger: #f87171; --warn: #fbbf24; --ok: #4ade80;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.3);
+      color-scheme: dark;
+    }
+  }
+  /* Jab user button dabake dark mode chale (JS data-theme="dark" lagata hai) */
+  :root[data-theme="dark"] {
+    --bg: #0d1412; --surface: #16201d; --surface-2: #1d2926; --fg: #e7efec;
+    --muted: #95a6a1; --line: #2a3935; --accent: #2dd4bf; --accent-fg: #06201c;
+    --income: #4ade80; --expense: #fb923c; --danger: #f87171; --warn: #fbbf24; --ok: #4ade80;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.3);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+    padding-block: 16px 48px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  [hidden] { display: none !important; }
+  h1, h2 { font-family: var(--font-display); margin: 0; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ----- HOME CARD (sabse upar) -----
+     Gradient background + 2 halki roshni ke gole (radial-gradient).
+     Beech mein bada balance, neeche income aur expense ke 2 chhote cards. */
+  .hero {
+    position: relative; overflow: hidden; color: #fff; border-radius: 26px; padding: 22px 24px 24px;
+    background:
+      radial-gradient(520px 300px at 92% -10%, rgba(94, 234, 212, 0.38), transparent 62%),
+      radial-gradient(420px 260px at -6% 112%, rgba(56, 189, 248, 0.28), transparent 62%),
+      linear-gradient(135deg, var(--hero-a), var(--hero-b));
+    box-shadow: 0 10px 30px rgba(11, 59, 82, 0.25);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .hero-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; }
+  .logo { width: 36px; height: 36px; border-radius: 12px; background: rgba(255, 255, 255, 0.18); display: grid; place-items: center; }
+  .theme-btn {
+    flex: none; background: rgba(255, 255, 255, 0.16); color: #fff; border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 999px; padding: 8px 14px; font-size: 0.85rem; font-weight: 500; cursor: pointer;
+  }
+  .theme-btn:hover { background: rgba(255, 255, 255, 0.28); }
+  .greet { margin: 0; font-size: 1rem; opacity: 0.9; }
+  .bal-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; opacity: 0.8; margin-top: 10px; }
+  .bal-amount { font-family: var(--font-display); font-size: 3rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; overflow-wrap: anywhere; }
+  .bal-amount.neg { color: #fecaca; }
+  .hero-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+  .chip-card {
+    display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px; border-radius: 18px;
+    background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.24);
+  }
+  .arrow { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 1.1rem; }
+  .arrow.up { background: #86efac; color: #14532d; }
+  .arrow.down { background: #fdba74; color: #7c2d12; }
+  .chip-card .k { font-size: 0.75rem; opacity: 0.85; }
+  .chip-card .v { font-family: var(--font-display); font-weight: 700; font-size: 1.2rem; overflow-wrap: anywhere; }
+
+  /* Sample data wali bar */
+  .sample {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
+    background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius);
+    padding: 10px 14px; font-size: 0.85rem; color: var(--muted);
+  }
+
+  /* ----- 2 column layout ----- */
+  .workspace { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; min-width: 0; box-shadow: var(--shadow); }
+  .panel h2 { font-size: 1.1rem; margin-bottom: 14px; }
+
+  /* ----- Form ----- */
+  .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; min-width: 0; }
+  .field > label, .field > .lab { font-size: 0.8rem; font-weight: 500; color: var(--muted); }
+  input[type="text"], input[type="number"], input[type="date"], input[type="search"], select.ctl {
+    width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--surface-2); font-size: 0.95rem;
+  }
+  input:focus, select.ctl:focus { border-color: var(--accent); }
+
+  /* Income / Expense wale 2 buttons (asal mein radio buttons hain) */
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label {
+    text-align: center; padding: 9px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
+    font-size: 0.9rem; font-weight: 500; background: var(--surface-2);
+  }
+  .seg input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #t-exp:checked + label { background: var(--expense); border-color: var(--expense); color: #fff; }
+  #t-inc:checked + label { background: var(--income); border-color: var(--income); color: #fff; }
+
+  .err { color: var(--danger); font-size: 0.85rem; min-height: 1.3em; margin: 0 0 8px; }
+  .actions { display: flex; gap: 8px; }
+  .btn { flex: 1; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--line); background: transparent; font-weight: 600; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.small { flex: none; padding: 7px 12px; font-size: 0.8rem; }
+
+  /* ----- Budget bar ----- */
+  .budget-row { display: flex; gap: 8px; }
+  .budget-row input { flex: 1; }
+  .meter { height: 14px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin: 14px 0 8px; border: 1px solid var(--line); }
+  .meter > div { height: 100%; width: 0; background: var(--ok); border-radius: 999px; transition: width 0.5s, background 0.3s; }
+  .meter-text { font-size: 0.85rem; color: var(--muted); }
+  .meter-text b { color: var(--fg); }
+
+  /* ----- Filters + list ----- */
+  .filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .filters #search { grid-column: 1 / -1; }
+  .count { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+  .list { list-style: none; margin: 0; padding: 0; max-height: 460px; overflow-y: auto; }
+  .row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 11px 2px; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 1.2rem; }
+  .row .t { font-weight: 600; overflow-wrap: anywhere; }
+  .row .m { font-size: 0.8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 8px; }
+  .row .amt { font-family: var(--font-display); font-weight: 700; white-space: nowrap; color: var(--expense); }
+  .row.income .amt { color: var(--income); }
+  .row .btns { display: flex; gap: 6px; }
+  .mini { border: 1px solid var(--line); background: var(--surface-2); border-radius: 8px; padding: 5px 10px; font-size: 0.78rem; cursor: pointer; }
+  .mini:hover { border-color: var(--accent); }
+  .mini.del:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .empty { color: var(--muted); text-align: center; padding: 26px 0; margin: 0; }
+
+  /* ----- Donut chart ----- */
+  .donut-wrap { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 22px; align-items: center; }
+  .donut { position: relative; width: 200px; max-width: 100%; aspect-ratio: 1; margin: 0 auto; }
+  .donut svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .donut .ring-bg { fill: none; stroke: var(--surface-2); stroke-width: 6; }
+  .donut .seg-arc { fill: none; stroke-width: 6; }
+  .donut-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+  .donut-center .n { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; }
+  .donut-center .l { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+  .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .legend li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 0.88rem; }
+  .legend .dot { width: 12px; height: 12px; border-radius: 4px; }
+  .legend .vl { color: var(--muted); text-align: right; }
+  .legend .vl b { color: var(--fg); font-weight: 600; }
+
+  /* ----- Last 6 months ka bar chart ----- */
+  .trend { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; height: 190px; }
+  .t-col { display: flex; flex-direction: column; height: 100%; min-width: 0; }
+  .t-bars { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 4px; border-bottom: 1px solid var(--line); }
+  .t-bar { width: 100%; max-width: 20px; min-height: 3px; border-radius: 6px 6px 2px 2px; transition: height 0.5s; }
+  .t-bar.inc { background: var(--income); }
+  .t-bar.exp { background: var(--expense); }
+  .t-label { text-align: center; font-size: 0.75rem; color: var(--muted); margin-top: 6px; }
+  .trend-legend { display: flex; gap: 16px; font-size: 0.8rem; color: var(--muted); margin-top: 12px; }
+  .trend-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+  .row:hover { background: var(--surface-2); }
+
+  /* ----- Neeche aane wala chhota message (Undo ke saath) ----- */
+  .toast {
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    background: #1b2a27; color: #fff; border-radius: 12px; padding: 10px 14px; display: flex; gap: 14px; align-items: center;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); max-width: calc(100% - 32px); z-index: 20; font-size: 0.9rem;
+  }
+  .toast button { background: none; border: 0; color: #5eead4; font-weight: 600; cursor: pointer; padding: 0; }
+
+  /* ----- Mobile / chhoti screen ----- */
+  @media (max-width: 900px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 600px) {
+    .filters { grid-template-columns: minmax(0, 1fr); }
+    .hero { padding: 18px; }
+    .bal-amount { font-size: 2.3rem; }
+    .chip-card .v { font-size: 1rem; }
+    .arrow { width: 30px; height: 30px; }
+    .row { grid-template-columns: 40px minmax(0, 1fr) auto; }
+    .row .btns { grid-column: 2 / 4; justify-content: flex-end; }
+    .donut-wrap { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+
+<!-- =====================================================
+     HTML - page ka structure (kaun sa box kahan hai)
+     ===================================================== -->
+<div class="wrap">
+
+  <!-- HOME CARD: naam + dark mode button, greeting, bada balance, income aur expense -->
+  <header class="hero">
+    <div class="hero-bar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14.5" r="1.2" fill="#fff"/></svg>
+        </span>
+        Expense tracker
+      </div>
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="Toggle dark mode">Dark mode</button>
+    </div>
+
+    <p class="greet" id="greet">Hello</p>
+    <div class="bal-label">Current Balance</div>
+    <div class="bal-amount" id="sBal">Rs 0.00</div>
+
+    <div class="hero-chips" aria-label="Summary">
+      <div class="chip-card">
+        <span class="arrow up" aria-hidden="true">↑</span>
+        <div><div class="k">Total Income</div><div class="v" id="sInc">Rs 0.00</div></div>
+      </div>
+      <div class="chip-card">
+        <span class="arrow down" aria-hidden="true">↓</span>
+        <div><div class="k">Total Expense</div><div class="v" id="sExp">Rs 0.00</div></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Example entries ka message (sirf pehli baar dikhta hai) -->
+  <div class="sample" id="sampleBar" hidden>
+    <span>Ye example entries hain taaki app try kar sako. Inhe delete kar do ya sab ek saath hata do.</span>
+    <button class="btn small" id="clearAll" type="button">Clear all entries</button>
+  </div>
+
+  <div class="workspace">
+
+    <!-- LEFT: form + budget -->
+    <div class="stack">
+      <section class="panel" aria-labelledby="formTitle">
+        <h2 id="formTitle">Add entry</h2>
+        <form id="form" novalidate>
+          <div class="field">
+            <label for="title">Title</label>
+            <input type="text" id="title" maxlength="60" placeholder="e.g. Groceries, Salary" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="amount">Amount (Rs)</label>
+            <input type="number" id="amount" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00">
+          </div>
+          <div class="field">
+            <span class="lab">Type</span>
+            <div class="seg">
+              <input type="radio" name="type" id="t-exp" value="expense" checked><label for="t-exp">Expense</label>
+              <input type="radio" name="type" id="t-inc" value="income"><label for="t-inc">Income</label>
+            </div>
+          </div>
+          <div class="field">
+            <label for="category">Category</label>
+            <select class="ctl" id="category"></select>
+          </div>
+          <div class="field">
+            <label for="date">Date</label>
+            <input type="date" id="date">
+          </div>
+          <p class="err" id="err" role="alert"></p>
+          <div class="actions">
+            <button class="btn primary" id="submitBtn" type="submit">Add entry</button>
+            <button class="btn" id="cancelBtn" type="button" hidden>Cancel</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="budgetTitle">
+        <h2 id="budgetTitle">Monthly budget</h2>
+        <div class="budget-row">
+          <input type="number" id="budgetInput" min="0" step="100" inputmode="decimal" placeholder="e.g. 15000" aria-label="Monthly budget in Rs">
+          <button class="btn small" id="budgetSave" type="button">Set</button>
+        </div>
+        <div class="meter" aria-hidden="true"><div id="meterFill"></div></div>
+        <div class="meter-text" id="meterText"></div>
+      </section>
+    </div>
+
+    <!-- RIGHT: entries list + chart -->
+    <div class="stack">
+      <section class="panel" aria-labelledby="listTitle">
+        <h2 id="listTitle">All entries</h2>
+        <div class="filters">
+          <input type="search" id="search" placeholder="Search by title" aria-label="Search by title">
+          <select class="ctl" id="fMonth" aria-label="Filter by month"></select>
+          <select class="ctl" id="fCat" aria-label="Filter by category"></select>
+          <select class="ctl" id="fType" aria-label="Filter by type">
+            <option value="all">All types</option>
+            <option value="income">Income</option>
+            <option value="expense">Expense</option>
+          </select>
+        </div>
+        <div class="count" id="count"></div>
+        <ul class="list" id="list"></ul>
+        <p class="empty" id="empty" hidden>Koi entry nahi mili. Nayi add karo ya filter badlo.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="chartTitle">
+        <h2 id="chartTitle">Expenses by category</h2>
+        <div class="donut-wrap">
+          <div class="donut" role="img" aria-label="Donut chart of expenses by category">
+            <svg viewBox="0 0 42 42"><circle class="ring-bg" cx="21" cy="21" r="15.9155"></circle><g id="arcs"></g></svg>
+            <div class="donut-center"><div class="n" id="donutTotal">Rs 0</div><div class="l">spent</div></div>
+          </div>
+          <ul class="legend" id="legend"></ul>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="trendTitle">
+        <h2 id="trendTitle">Last 6 months</h2>
+        <div class="trend" id="trend" role="img" aria-label="Income and expense for the last 6 months"></div>
+        <div class="trend-legend"><span><i style="background: var(--income)"></i>Income</span><span><i style="background: var(--expense)"></i>Expense</span></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- Undo wala message -->
+<div class="toast" id="toast" hidden><span id="toastMsg"></span><button id="toastUndo" type="button">Undo</button></div>
+
+<script>
+/* =====================================================
+   JavaScript - saari logic yahan hai.
+   Mukhya idea:
+     1. Saari entries ek array "entries" mein rehti hain.
+     2. Jab bhi kuch badalta hai (add / edit / delete) to
+        pehle array badalte hain, phir save() se localStorage mein rakhte hain,
+        phir render() se screen dobara banate hain.
+   ===================================================== */
+(function () {
+
+  /* ---------- 1. Settings aur categories ---------- */
+  var KEY = "expense-tracker-entries-v1";      // localStorage mein entries is naam se save hongi
+  var SEEN = "expense-tracker-seeded-v1";      // example data sirf pehli baar dikhane ke liye
+  var THEME = "expense-tracker-theme";         // dark / light yaad rakhne ke liye
+  var BUDGET = "expense-tracker-budget-v1";    // budget yaad rakhne ke liye
+
+  // Har category ka icon aur rang
+  var CATS = {
+    Food:          { icon: "🍔", color: "#f97316" },
+    Transport:     { icon: "🚌", color: "#3b82f6" },
+    Shopping:      { icon: "🛍️", color: "#ec4899" },
+    Bills:         { icon: "💡", color: "#eab308" },
+    Health:        { icon: "💊", color: "#ef4444" },
+    Education:     { icon: "📚", color: "#8b5cf6" },
+    Entertainment: { icon: "🎬", color: "#14b8a6" },
+    Salary:        { icon: "💼", color: "#22c55e" },
+    Other:         { icon: "✨", color: "#94a3b8" }
+  };
+  var CAT_NAMES = Object.keys(CATS);
+
+  // HTML ke elements ko naam dete hain taaki baar baar dhoondhna na pade
+  function $(id) { return document.getElementById(id); }
+  var el = {
+    form: $("form"), title: $("title"), amount: $("amount"), cat: $("category"), date: $("date"),
+    err: $("err"), formTitle: $("formTitle"), submit: $("submitBtn"), cancel: $("cancelBtn"),
+    search: $("search"), fMonth: $("fMonth"), fCat: $("fCat"), fType: $("fType"),
+    list: $("list"), empty: $("empty"), count: $("count"),
+    sInc: $("sInc"), sExp: $("sExp"), sBal: $("sBal"),
+    themeBtn: $("themeBtn"), sample: $("sampleBar"), clearAll: $("clearAll"),
+    arcs: $("arcs"), legend: $("legend"), donutTotal: $("donutTotal"),
+    budgetInput: $("budgetInput"), budgetSave: $("budgetSave"), meterFill: $("meterFill"), meterText: $("meterText"),
+    toast: $("toast"), toastMsg: $("toastMsg"), toastUndo: $("toastUndo"),
+    greet: $("greet"), trend: $("trend")
+  };
+
+  /* ---------- 2. localStorage (data save / load) ---------- */
+
+  // localStorage kabhi kabhi block hota hai, isliye try/catch mein rakha hai
+  function store(get, key, val) {
+    try { return get ? localStorage.getItem(key) : localStorage.setItem(key, val); } catch (e) { return null; }
+  }
+
+  // "n din pehle" ki date YYYY-MM-DD format mein
+  function dateStr(daysBack) {
+    var d = new Date(); d.setDate(d.getDate() - daysBack);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function today() { return dateStr(0); }
+
+  // Page khulte hi entries load karo
+  function load() {
+    var raw = store(true, KEY);
+    if (raw) {
+      try { var a = JSON.parse(raw); if (Array.isArray(a)) return a; } catch (e) {}
+    }
+    // Pehli baar: kuch example entries dikhao
+    if (!store(true, SEEN)) {
+      return [
+        { id: "s1", title: "Monthly salary", amount: 60000, category: "Salary", date: dateStr(9), type: "income", sample: true },
+        { id: "s2", title: "Groceries", amount: 3450.5, category: "Food", date: dateStr(6), type: "expense", sample: true },
+        { id: "s3", title: "Electricity bill", amount: 2100, category: "Bills", date: dateStr(5), type: "expense", sample: true },
+        { id: "s4", title: "Metro card top-up", amount: 800, category: "Transport", date: dateStr(3), type: "expense", sample: true },
+        { id: "s5", title: "Movie night", amount: 650, category: "Entertainment", date: dateStr(2), type: "expense", sample: true },
+        { id: "s6", title: "Freelance logo work", amount: 8000, category: "Other", date: dateStr(1), type: "income", sample: true },
+        { id: "s7", title: "Lunch with team", amount: 520, category: "Food", date: dateStr(0), type: "expense", sample: true },
+        { id: "s8", title: "New headphones", amount: 2999, category: "Shopping", date: dateStr(0), type: "expense", sample: true }
+      ];
+    }
+    return [];
+  }
+
+  /* ---------- 3. State (jo cheezein yaad rakhni hain) ---------- */
+  var entries = load();                                // saari entries
+  var budget = parseFloat(store(true, BUDGET)) || 0;   // monthly budget
+  var editingId = null;                                // abhi kaunsi entry edit ho rahi hai (null = koi nahi)
+  var undoAction = null, toastTimer = null;            // undo ke liye
+
+  // Entries ko localStorage mein save karo
+  function save() {
+    store(false, KEY, JSON.stringify(entries));
+    store(false, SEEN, "1");
+  }
+
+  /* ---------- 4. Chhote helper functions ---------- */
+
+  // 1234.5 -> "Rs 1,234.50"
+  function money(n) {
+    return "Rs " + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  // 1234.5 -> "Rs 1,235" (chart aur budget ke liye)
+  function moneyShort(n) {
+    return "Rs " + Math.round(n).toLocaleString();
+  }
+  // "2026-12-11" -> "11 Dec 2026"
+  function fmtDate(s) {
+    var p = s.split("-").map(Number);
+    return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  }
+  // "2026-12" -> "December 2026"
+  function monthLabel(key) {
+    var p = key.split("-").map(Number);
+    return new Date(p[0], p[1] - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  }
+  // Form mein Income chuna hai ya Expense
+  function selectedType() { return document.querySelector('input[name="type"]:checked').value; }
+
+  // Naya HTML element banane ka shortcut: mk("div", "class", "text")
+  function mk(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;   // textContent se user ka likha text safe rehta hai
+    return n;
+  }
+
+  // Neeche chhota message dikhao, chaho to Undo button ke saath
+  function toast(msg, undo) {
+    clearTimeout(toastTimer);
+    el.toastMsg.textContent = msg;
+    undoAction = undo || null;
+    el.toastUndo.hidden = !undo;
+    el.toast.hidden = false;
+    toastTimer = setTimeout(function () { el.toast.hidden = true; undoAction = null; }, 5000);
+  }
+  el.toastUndo.addEventListener("click", function () {
+    if (undoAction) undoAction();
+    undoAction = null;
+    el.toast.hidden = true;
+  });
+
+  /* ---------- 5. Dropdowns bharna ---------- */
+  CAT_NAMES.forEach(function (c) { el.cat.appendChild(new Option(CATS[c].icon + "  " + c, c)); });
+  el.fCat.appendChild(new Option("All categories", "all"));
+  CAT_NAMES.forEach(function (c) { el.fCat.appendChild(new Option(CATS[c].icon + "  " + c, c)); });
+  el.date.value = today();   // form mein aaj ki date pehle se
+
+  // Month filter: jitne mahino ki entries hain utne options
+  function buildMonthOptions() {
+    var chosen = el.fMonth.value || "all";
+    var months = {};
+    entries.forEach(function (en) { months[en.date.slice(0, 7)] = true; });
+    var keys = Object.keys(months).sort().reverse();
+    el.fMonth.textContent = "";
+    el.fMonth.appendChild(new Option("All months", "all"));
+    keys.forEach(function (k) { el.fMonth.appendChild(new Option(monthLabel(k), k)); });
+    el.fMonth.value = months[chosen] ? chosen : "all";
+  }
+
+  /* ---------- 6. Entry ADD / EDIT ---------- */
+  el.form.addEventListener("submit", function (e) {
+    e.preventDefault();   // page reload hone se roko
+
+    var title = el.title.value.trim();
+    var amount = parseFloat(el.amount.value);
+    var date = el.date.value;
+
+    // Validation: galat ya khali data ho to error dikhao
+    if (!title) { el.err.textContent = "Title likho."; el.title.focus(); return; }
+    if (isNaN(amount) || amount <= 0) { el.err.textContent = "Amount 0 se zyada hona chahiye."; el.amount.focus(); return; }
+    if (!date) { el.err.textContent = "Date chuno."; el.date.focus(); return; }
+    el.err.textContent = "";
+
+    var data = { title: title, amount: amount, category: el.cat.value, date: date, type: selectedType() };
+    var msg;
+
+    if (editingId) {
+      // EDIT: purani entry dhoondho aur uski values badal do
+      entries.forEach(function (en) {
+        if (en.id === editingId) { Object.assign(en, data); delete en.sample; }
+      });
+      stopEdit();
+      msg = "Entry updated";
+    } else {
+      // ADD: nayi entry banao (unique id ke saath) aur array mein daalo
+      data.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      entries.push(data);
+      msg = data.type === "income" ? "Income added" : "Expense added";
+    }
+
+    save();        // localStorage mein rakho
+    resetForm();   // form khali karo
+    render();      // screen dobara banao
+    toast(msg);
+  });
+
+  function resetForm() {
+    el.form.reset();
+    el.date.value = today();
+    $("t-exp").checked = true;
+  }
+
+  // Edit button dabane par entry ki values form mein bhar do
+  function startEdit(id) {
+    var en = entries.filter(function (x) { return x.id === id; })[0];
+    if (!en) return;
+    editingId = id;
+    el.title.value = en.title;
+    el.amount.value = en.amount;
+    el.cat.value = en.category;
+    el.date.value = en.date;
+    $(en.type === "income" ? "t-inc" : "t-exp").checked = true;
+    el.formTitle.textContent = "Edit entry";
+    el.submit.textContent = "Save changes";
+    el.cancel.hidden = false;
+    el.err.textContent = "";
+    el.title.focus();
+    el.form.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  function stopEdit() {
+    editingId = null;
+    el.formTitle.textContent = "Add entry";
+    el.submit.textContent = "Add entry";
+    el.cancel.hidden = true;
+  }
+  el.cancel.addEventListener("click", function () { stopEdit(); resetForm(); el.err.textContent = ""; });
+
+  /* ---------- 7. DELETE (Undo ke saath) ---------- */
+  function del(id) {
+    var idx = -1;
+    entries.forEach(function (x, i) { if (x.id === id) idx = i; });
+    if (idx < 0) return;
+
+    var removed = entries.splice(idx, 1)[0];   // array se nikal do
+    if (editingId === id) { stopEdit(); resetForm(); }
+    save(); render();
+
+    // Undo dabane par wahi entry wapas us jagah daal do
+    toast("Deleted \"" + removed.title + "\"", function () {
+      entries.splice(Math.min(idx, entries.length), 0, removed);
+      save(); render();
+    });
+  }
+  el.clearAll.addEventListener("click", function () {
+    var backup = entries.slice();
+    entries = []; save(); stopEdit(); resetForm(); render();
+    toast("All entries cleared", function () { entries = backup; save(); render(); });
+  });
+
+  /* ---------- 8. SEARCH + FILTER ---------- */
+  // Jab bhi search box ya koi dropdown badle, sirf list dobara banao
+  [el.search, el.fMonth, el.fCat, el.fType].forEach(function (n) { n.addEventListener("input", renderList); });
+
+  // Filters ke hisaab se entries chuno, phir latest date upar
+  function filtered() {
+    var q = el.search.value.trim().toLowerCase();
+    var m = el.fMonth.value, c = el.fCat.value, t = el.fType.value;
+    return entries.filter(function (en) {
+      var okSearch = en.title.toLowerCase().indexOf(q) !== -1;
+      var okMonth = m === "all" || en.date.slice(0, 7) === m;
+      var okCat = c === "all" || en.category === c;
+      var okType = t === "all" || en.type === t;
+      return okSearch && okMonth && okCat && okType;
+    }).sort(function (a, b) { return b.date.localeCompare(a.date) || b.id.localeCompare(a.id); });
+  }
+
+  /* ---------- 9. Screen banana (render) ---------- */
+
+  // Upar ke 3 cards: sab entries jod ke
+  function renderSummary() {
+    var income = 0, expense = 0;
+    entries.forEach(function (en) {
+      if (en.type === "income") income += en.amount;
+      else expense += en.amount;
+    });
+    el.sInc.textContent = money(income);
+    el.sExp.textContent = money(expense);
+    el.sBal.textContent = money(income - expense);   // Balance = Income - Expense
+    el.sBal.classList.toggle("neg", income - expense < 0);   // minus mein ho to halka laal
+    el.sample.hidden = !entries.some(function (en) { return en.sample; });
+  }
+
+  // Entries ki list
+  function renderList() {
+    var list = filtered();
+    el.list.textContent = "";                 // purani list saaf
+    el.empty.hidden = list.length > 0;
+    el.count.textContent = list.length + " of " + entries.length + " entries";
+
+    list.forEach(function (en) {
+      var c = CATS[en.category] || CATS.Other;
+      var li = mk("li", "row " + en.type);
+
+      var ico = mk("div", "ico", c.icon);
+      ico.style.background = c.color + "26";   // category ke rang ka halka background
+      li.appendChild(ico);
+
+      var info = mk("div");
+      info.appendChild(mk("div", "t", en.title));
+      var m = mk("div", "m");
+      m.appendChild(mk("span", null, en.category));
+      m.appendChild(mk("span", null, fmtDate(en.date)));
+      m.appendChild(mk("span", null, en.type === "income" ? "Income" : "Expense"));
+      info.appendChild(m);
+      li.appendChild(info);
+
+      li.appendChild(mk("div", "amt", (en.type === "income" ? "+ " : "- ") + money(en.amount)));
+
+      var b = mk("div", "btns");
+      var ed = mk("button", "mini", "Edit"); ed.type = "button";
+      ed.setAttribute("aria-label", "Edit " + en.title);
+      ed.addEventListener("click", function () { startEdit(en.id); });
+      var dl = mk("button", "mini del", "Delete"); dl.type = "button";
+      dl.setAttribute("aria-label", "Delete " + en.title);
+      dl.addEventListener("click", function () { del(en.id); });
+      b.appendChild(ed); b.appendChild(dl);
+      li.appendChild(b);
+
+      el.list.appendChild(li);
+    });
+  }
+
+  // Donut chart.
+  // Idea: circle ki lambai (circumference) 100 maan li hai.
+  // Agar Food ka hissa 30% hai to uska arc 30 lamba hoga (stroke-dasharray = "30 70").
+  // Har agla arc pichle arcs ke baad shuru hota hai (stroke-dashoffset).
+  function renderChart() {
+    var totals = {}, sum = 0;
+    entries.forEach(function (en) {
+      if (en.type === "expense") {
+        totals[en.category] = (totals[en.category] || 0) + en.amount;
+        sum += en.amount;
+      }
+    });
+    // Sabse zyada kharcha wali category pehle
+    var rows = Object.keys(totals)
+      .map(function (k) { return [k, totals[k]]; })
+      .sort(function (a, b) { return b[1] - a[1]; });
+
+    el.arcs.textContent = "";
+    el.legend.textContent = "";
+    el.donutTotal.textContent = moneyShort(sum);
+    if (!rows.length) { el.legend.appendChild(mk("li", "empty", "Abhi koi expense nahi hai.")); return; }
+
+    var offset = 0, ns = "http://www.w3.org/2000/svg";
+    rows.forEach(function (r) {
+      var pct = r[1] / sum * 100;                       // is category ka hissa (%)
+      var color = (CATS[r[0]] || CATS.Other).color;
+      var len = Math.max(pct - 0.6, 0.1);               // 0.6 ka chhota gap arcs ke beech
+
+      var arc = document.createElementNS(ns, "circle");
+      arc.setAttribute("class", "seg-arc");
+      arc.setAttribute("cx", "21"); arc.setAttribute("cy", "21"); arc.setAttribute("r", "15.9155");
+      arc.setAttribute("stroke", color);
+      arc.setAttribute("stroke-dasharray", len + " " + (100 - len));
+      arc.setAttribute("stroke-dashoffset", String(-offset));
+      el.arcs.appendChild(arc);
+      offset += pct;
+
+      // Chart ke saath wali legend (rang, naam, %, amount)
+      var li = mk("li");
+      var dot = mk("span", "dot"); dot.style.background = color;
+      li.appendChild(dot);
+      li.appendChild(mk("span", null, (CATS[r[0]] || CATS.Other).icon + " " + r[0]));
+      var vl = mk("span", "vl");
+      vl.appendChild(mk("b", null, Math.round(pct) + "%"));
+      vl.appendChild(document.createTextNode("  " + moneyShort(r[1])));
+      li.appendChild(vl);
+      el.legend.appendChild(li);
+    });
+  }
+
+  // Budget bar: is mahine ka kharcha / budget
+  function renderBudget() {
+    var key = today().slice(0, 7), spent = 0;     // key = "2026-12" jaisa
+    entries.forEach(function (en) {
+      if (en.type === "expense" && en.date.slice(0, 7) === key) spent += en.amount;
+    });
+    el.meterText.textContent = "";
+
+    if (!budget) {
+      el.meterFill.style.width = "0%";
+      el.meterText.textContent = monthLabel(key) + " ka budget set karo.";
+      return;
+    }
+    var pct = spent / budget * 100;
+    el.meterFill.style.width = Math.min(pct, 100) + "%";
+    // 75% tak hara, 75-100% peela, 100% ke upar laal
+    el.meterFill.style.background = pct >= 100 ? "var(--danger)" : pct >= 75 ? "var(--warn)" : "var(--ok)";
+
+    var left = budget - spent;
+    el.meterText.appendChild(mk("b", null, moneyShort(spent)));
+    el.meterText.appendChild(document.createTextNode(" / " + moneyShort(budget) + " kharch hua. "));
+    el.meterText.appendChild(mk("b", null, left >= 0 ? moneyShort(left) + " bacha hai." : moneyShort(-left) + " zyada kharch ho gaya."));
+  }
+  el.budgetSave.addEventListener("click", function () {
+    var v = parseFloat(el.budgetInput.value);
+    budget = isNaN(v) || v < 0 ? 0 : v;
+    store(false, BUDGET, String(budget));
+    renderBudget();
+    toast(budget ? "Budget set: " + moneyShort(budget) : "Budget hata diya");
+  });
+
+  // Last 6 mahine ka bar chart: har mahine ke liye 2 bars (income hara, expense narangi).
+  // Bar ki unchai = (us mahine ki raqam / 6 mahino ki sabse badi raqam) x 100%
+  function renderTrend() {
+    var now = new Date(), months = [], maxVal = 0;
+
+    // Pichle 6 mahine ki list (sabse purana pehle)
+    for (var i = 5; i >= 0; i--) {
+      var d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      var key = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+      months.push({ key: key, label: d.toLocaleDateString(undefined, { month: "short" }), inc: 0, exp: 0 });
+    }
+    // Entries ko unke mahine mein jodo
+    entries.forEach(function (en) {
+      months.forEach(function (m) {
+        if (en.date.slice(0, 7) === m.key) {
+          if (en.type === "income") m.inc += en.amount; else m.exp += en.amount;
+        }
+      });
+    });
+    months.forEach(function (m) { maxVal = Math.max(maxVal, m.inc, m.exp); });
+
+    el.trend.textContent = "";
+    months.forEach(function (m) {
+      var col = mk("div", "t-col");
+      var bars = mk("div", "t-bars");
+      var bi = mk("div", "t-bar inc"), be = mk("div", "t-bar exp");
+      bi.style.height = maxVal ? (m.inc / maxVal * 100) + "%" : "0%";
+      be.style.height = maxVal ? (m.exp / maxVal * 100) + "%" : "0%";
+      bi.title = m.label + " income: " + moneyShort(m.inc);
+      be.title = m.label + " expense: " + moneyShort(m.exp);
+      bars.appendChild(bi); bars.appendChild(be);
+      col.appendChild(bars);
+      col.appendChild(mk("div", "t-label", m.label));
+      el.trend.appendChild(col);
+    });
+  }
+
+  // Sab kuch dobara banao. Har badlav ke baad yahi chalta hai.
+  function render() {
+    buildMonthOptions();
+    renderSummary();
+    renderList();
+    renderChart();
+    renderTrend();
+    renderBudget();
+  }
+
+  /* ---------- 10. Dark mode ---------- */
+  function isDark() {
+    var t = document.documentElement.getAttribute("data-theme");
+    if (t) return t === "dark";
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  function paintBtn() { el.themeBtn.textContent = isDark() ? "Light mode" : "Dark mode"; }
+
+  var savedTheme = store(true, THEME);
+  if (savedTheme === "dark" || savedTheme === "light") {
+    document.documentElement.setAttribute("data-theme", savedTheme);
+  }
+  el.themeBtn.addEventListener("click", function () {
+    var next = isDark() ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);   // CSS variables badal jaate hain
+    store(false, THEME, next);                                    // yaad rakho
+    paintBtn();
+  });
+  paintBtn();
+
+  /* ---------- 11. Shuruaat ---------- */
+  // Samay ke hisaab se greeting
+  var hour = new Date().getHours();
+  el.greet.textContent = hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : hour < 21 ? "Good evening" : "Good night";
+
+  if (budget) el.budgetInput.value = budget;
+  render();   // page khulte hi pehli baar screen banao
+
+})();
+</script>
+
+</body></html>
